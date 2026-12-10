@@ -1,0 +1,50 @@
+# EivaaNexus Resident
+
+The residents' phone app of EivaaNexus, in Flutter, for Android and iPhone. A resident signs in with the mobile number the service desk recorded for the home, reports a problem with photos, and follows it till it is fixed: the desk's questions, quotes for paid work, the sign-off when the work is done, the rating, and the updates.
+
+The app talks only to the residents' functions of EivaaNexus (`/api/m/resident/...`), which live in the same EivaaNexus server and database (schema `mob` for the app's own accounts and sign-ins; the requests stay in `sd`). Staff sign-ins do not reach these functions and a resident's sign-in reaches nothing else.
+
+## What is in it
+
+| Page | What the resident does |
+| --- | --- |
+| Sign in | Enters the mobile number. No password and no SMS code yet (the code by SMS comes later). If the number is recorded with more than one company, the app asks for the company code. |
+| Home | "Report a problem", the emergency helpline, what needs the resident (a question, a quote, a sign-off, a rating) and what is going on. |
+| Report a problem | Four steps: what kind (complaint, request, question), where and what about, a few words with photos, check and send. There is no step for urgency or a visit time: the service desk sorts every request and fixes the visit with the resident. |
+| Requests | Open and finished requests. One request shows where it stands (received, with the team, work, done), the visit date, the desk's question to answer, the quote to agree or refuse (only the owner or co-owner agrees to paid work), the sign-off or "not right" when the work is done, the rating, photos and updates. A request can be withdrawn until it goes to the site. |
+| Updates | What happened lately on the resident's requests. Opening it marks them as read. |
+| My home | The resident, the homes with the hand-over date and the free repair period, the helpline, sign out. |
+
+The helpline number is set in EivaaNexus: Settings and tools, Module settings, Service desk, "Phone number of the helpline for emergencies".
+
+## Build
+
+Needs Flutter 3.50 or newer (Dart 3.14). The address of EivaaNexus is given when building; without it the app uses `https://www.ivatechnos.in/dev1EivaaNexus`.
+
+```
+flutter pub get
+flutter analyze
+flutter test
+
+# Android (on any computer with the Android SDK)
+flutter build apk --release --dart-define=EIVAA_URL=https://www.ivatechnos.in/dev1EivaaNexus
+
+# iPhone (on a Mac with Xcode and an Apple developer account)
+flutter build ipa --release --dart-define=EIVAA_URL=https://www.ivatechnos.in/dev1EivaaNexus
+```
+
+For a look in a browser: `flutter build web --no-web-resources-cdn --dart-define=EIVAA_URL=<address>`, served from the same address as EivaaNexus (or behind a proxy that passes `/api` to it), since the server does not answer other addresses' browser calls.
+
+Before the stores: change the app identifier `in.ivatechnos.eivaanexus_resident` if wanted (Android `android/app/build.gradle.kts`, iPhone in Xcode), set the signing keys (never in this repository), and replace the Flutter icons in `android/app/src/main/res/mipmap-*` and `ios/Runner/Assets.xcassets`.
+
+## How it is put together
+
+- `lib/api/api.dart`: the calls. The short sign-in (15 minutes) renews itself with the long one (90 days, kept in the phone's secure storage); calls that find it run out share one renewal. A refusal comes back in the server's own words.
+- `lib/state.dart`: the sign-in and the resident's summary, shared by all pages.
+- `lib/screens/`: the pages. `lib/ui/`: colours and shared pieces.
+
+## Later
+
+- Code by SMS at sign-in (the server keeps every attempt and limits failed ones per number and per address).
+- Notifications on the phone (needs the company's Firebase project and Apple account; the server already keeps each phone's notification address).
+- Tamil.
