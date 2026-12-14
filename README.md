@@ -33,7 +33,7 @@ flutter build apk --release --dart-define=EIVAA_URL=https://www.ivatechnos.in/de
 flutter build ipa --release --dart-define=EIVAA_URL=https://www.ivatechnos.in/dev1EivaaNexus
 ```
 
-For a look in a browser: `flutter build web --no-web-resources-cdn --dart-define=EIVAA_URL=<address>`, served from the same address as EivaaNexus (or behind a proxy that passes `/api` to it), since the server does not answer other addresses' browser calls.
+For a look in a browser on your own computer: `flutter run -d chrome --dart-define=EIVAA_URL=<address of EivaaNexus>`. The page then comes from `http://localhost:<port>`, which is another address than EivaaNexus, and a browser lets such a page call a server only when the server welcomes that address. EivaaNexus welcomes pages on the computer itself and on the office network while its setting `Cors:AllowLocal` is on, which it is until it is switched off for real use (EivaaNexus of 15 December 2026 or newer; an older one answers with a cross-origin (CORS) error in the browser's console). Once that setting is off, serve the web build (`flutter build web --no-web-resources-cdn --dart-define=EIVAA_URL=<address>`) from the same address as EivaaNexus or behind a proxy that passes `/api` to it, or have the address added under `Cors:Origins` there.
 
 Before the stores: change the app identifier `in.ivatechnos.eivaanexus_resident` if wanted (Android `android/app/build.gradle.kts`, iPhone in Xcode), set the signing keys (never in this repository), and replace the Flutter icons in `android/app/src/main/res/mipmap-*` and `ios/Runner/Assets.xcassets`.
 
