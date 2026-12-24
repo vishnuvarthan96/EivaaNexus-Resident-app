@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../state.dart';
 import '../ui/theme.dart';
 import '../ui/widgets.dart';
+import 'call.dart';
 
 /// The first page: one big way to report a problem, then what waits for the resident and what is going on.
 class HomeTab extends StatefulWidget {
@@ -30,25 +31,28 @@ class _HomeTabState extends State<HomeTab> {
       _seen = s.changes;
       _open = _load(s);
     }
-    final name = (s.me?['resident']?['name'] as String? ?? '').split(' ').first;
+    final name = (s.me?['resident']?['name'] as String? ?? '').trim().split(' ').first;
     final home = s.homes.isEmpty ? null : s.homes.first;
     return SafeArea(
       child: RefreshIndicator(
         onRefresh: () async {
-          setState(() => _open = _load(s));
+          setState(() { _open = _load(s); });
           await Future.wait([_open!, s.refreshMe()]);
         },
-        child: ListView(padding: const EdgeInsets.fromLTRB(16, 12, 16, 24), children: [
+        child: ListView(padding: const EdgeInsets.fromLTRB(16, 14, 16, 24), children: [
           Row(children: [
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(name.isEmpty ? 'Hello' : 'Hello, $name', style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
-                if (home != null) Muted('${home['unit_no']} · ${home['project_name']}${s.homes.length > 1 ? ' and ${s.homes.length - 1} more' : ''}'),
+                Text(name.isEmpty ? greeting() : '${greeting()}, $name', style: const TextStyle(fontSize: 23, fontWeight: FontWeight.w800, height: 1.2)),
+                const SizedBox(height: 2),
+                if (home != null) Muted('${home['unit_no']} · ${home['project_name']}${s.homes.length > 1 ? ' and ${s.homes.length - 1} more' : ''}', maxLines: 1),
               ]),
             ),
+            const SizedBox(width: 10),
             CircleAvatar(
+              radius: 22,
               backgroundColor: Palette.tealSoft,
-              child: Text(name.isEmpty ? '?' : name[0].toUpperCase(), style: const TextStyle(color: Palette.teal, fontWeight: FontWeight.w800)),
+              child: Text(name.isEmpty ? '?' : name[0].toUpperCase(), style: const TextStyle(color: Palette.teal, fontWeight: FontWeight.w800, fontSize: 17)),
             ),
           ]),
           const SizedBox(height: 16),
@@ -57,22 +61,29 @@ class _HomeTabState extends State<HomeTab> {
           FutureBuilder<List<Map<String, dynamic>>>(
             future: _open,
             builder: (context, snap) {
-              if (snap.hasError) return Padding(padding: const EdgeInsets.only(top: 24), child: ErrorView(snap.error!, onRetry: () => setState(() => _open = _load(s))));
-              if (!snap.hasData) return const Loading();
+              if (snap.hasError) return Padding(padding: const EdgeInsets.only(top: 12), child: ErrorView(snap.error!, onRetry: () => setState(() { _open = _load(s); })));
+              if (!snap.hasData) return const Padding(padding: EdgeInsets.only(top: 22), child: Skeleton(cards: 2));
               final all = snap.data!;
               final needs = all.where((r) => r['needs_you'] == true).toList();
               final rest = all.where((r) => r['needs_you'] != true).toList();
               final many = s.homes.length > 1;
               return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                 if (needs.isNotEmpty) ...[
-                  const SectionTitle('Needs your attention'),
+                  SectionTitle('Needs your attention', trailing: Tag('${needs.length}', fg: Colors.white, bg: Palette.coral)),
                   for (final r in needs) Padding(padding: const EdgeInsets.only(bottom: 10), child: RequestTile(r, showHome: many, onTap: () => widget.onOpen(r['id'] as String))),
                 ],
                 SectionTitle('Going on now', trailing: TextButton(onPressed: widget.onAll, child: const Text('All requests'))),
                 if (rest.isEmpty)
-                  const EmptyView(icon: Icons.check_circle_outline_rounded, title: 'Nothing open', text: 'When you report a problem, you can follow it here till it is fixed.')
-                else
+                  Card(
+                    child: EmptyView(
+                        icon: Icons.check_circle_outline_rounded,
+                        title: needs.isEmpty ? 'Nothing open' : 'Nothing else open',
+                        text: 'When you report a problem, you can follow it here till it is fixed.'),
+                  )
+                else ...[
                   for (final r in rest.take(5)) Padding(padding: const EdgeInsets.only(bottom: 10), child: RequestTile(r, showHome: many, onTap: () => widget.onOpen(r['id'] as String))),
+                  if (rest.length > 5) Center(child: TextButton(onPressed: widget.onAll, child: Text('See all ${rest.length} open requests'))),
+                ],
               ]);
             },
           ),
@@ -92,10 +103,14 @@ class _Hero extends StatelessWidget {
         padding: const EdgeInsets.all(18),
         decoration: BoxDecoration(
           gradient: const LinearGradient(colors: [Palette.teal, Palette.teal2], begin: Alignment.topLeft, end: Alignment.bottomRight),
-          borderRadius: BorderRadius.circular(18),
+          borderRadius: BorderRadius.circular(20),
+          boxShadow: const [BoxShadow(color: Color(0x220E4F5C), blurRadius: 18, offset: Offset(0, 8))],
         ),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          const Text('Something needs fixing?', style: TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w800)),
+          const Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Expanded(child: Text('Something needs fixing?', style: TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w800))),
+            Icon(Icons.handyman_rounded, color: Color(0x88FFFFFF), size: 28),
+          ]),
           const SizedBox(height: 6),
           const Text('Tell us what is wrong and add a photo. The service desk takes it from there.', style: TextStyle(color: Color(0xFFCFE5E4), fontSize: 14, height: 1.35)),
           if (inFreeRepair) ...[
@@ -117,23 +132,33 @@ class _Hero extends StatelessWidget {
       );
 }
 
+/// The emergency line, one tap from the dialler.
 class _Helpline extends StatelessWidget {
   const _Helpline(this.number);
   final String number;
   @override
-  Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(color: Palette.redBg, borderRadius: BorderRadius.circular(14)),
-        child: Row(children: [
-          const Icon(Icons.warning_amber_rounded, color: Palette.coral),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text.rich(TextSpan(children: [
-              const TextSpan(text: 'Emergency (gas, fire, flooding, no power)? ', style: TextStyle(fontWeight: FontWeight.w700)),
-              const TextSpan(text: 'Please call the helpline '),
-              TextSpan(text: number, style: const TextStyle(fontWeight: FontWeight.w800, color: Palette.coral)),
-            ]), style: const TextStyle(fontSize: 13.5, height: 1.35)),
+  Widget build(BuildContext context) => Material(
+        color: Palette.redBg,
+        borderRadius: BorderRadius.circular(16),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(16),
+          onTap: () => callNumber(context, number),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(14, 12, 10, 12),
+            child: Row(children: [
+              const Icon(Icons.warning_amber_rounded, color: Palette.coral),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text.rich(TextSpan(children: [
+                  const TextSpan(text: 'Emergency (gas, fire, flooding, no power)? ', style: TextStyle(fontWeight: FontWeight.w700)),
+                  const TextSpan(text: 'Call the helpline '),
+                  TextSpan(text: number, style: const TextStyle(fontWeight: FontWeight.w800, color: Palette.coral)),
+                ]), style: const TextStyle(fontSize: 13.5, height: 1.35)),
+              ),
+              const SizedBox(width: 6),
+              const CircleAvatar(radius: 18, backgroundColor: Palette.coral, child: Icon(Icons.call_rounded, color: Colors.white, size: 18)),
+            ]),
           ),
-        ]),
+        ),
       );
 }

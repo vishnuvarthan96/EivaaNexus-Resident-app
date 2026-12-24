@@ -16,6 +16,9 @@ class ApiError implements Exception {
   final Map<String, String> fields;
 
   bool get signedOut => status == 401;
+
+  /// The phone could not reach the server at all (no network, or the server did not answer in time).
+  bool get noConnection => status == 0;
   @override
   String toString() => message;
 }
@@ -64,8 +67,8 @@ class Api {
   String? _refresh;
   Future<bool>? _renewing;
 
-  /// Called when the server ends the sign-in (signed out elsewhere, number no longer recorded for a home).
-  VoidCallback? onSignedOut;
+  /// Called when the server ends the sign-in (signed out elsewhere, number no longer recorded for a home), with the server's words.
+  ValueChanged<String?>? onSignedOut;
 
   static const _timeout = Duration(seconds: 25);
 
@@ -158,8 +161,9 @@ class Api {
       _access = null;
       _refresh = null;
       await _store.write(null);
-      onSignedOut?.call();
-      throw ApiError(_message(res) ?? 'Please sign in again.', status: 401);
+      final why = _message(res);
+      onSignedOut?.call(why);
+      throw ApiError(why ?? 'Please sign in again.', status: 401);
     }
     final r = await _decode(res) as Map<String, dynamic>;
     _access = r['access_token'] as String?;
@@ -215,7 +219,7 @@ class Api {
       _access = null;
       _refresh = null;
       await _store.write(null);
-      onSignedOut?.call();
+      onSignedOut?.call(error?['message'] as String?);
     }
     throw ApiError(
       (error?['message'] as String?) ?? (res.statusCode == 404 ? 'This was not found.' : 'Something went wrong (${res.statusCode}). Please try again.'),
