@@ -18,9 +18,8 @@ class MyHomeTab extends StatelessWidget {
     return SafeArea(
       child: RefreshIndicator(
         onRefresh: s.refreshMe,
-        child: ListView(padding: const EdgeInsets.fromLTRB(16, 14, 16, 24), children: [
-          const Text('My home', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
-          const SizedBox(height: 14),
+        child: ListView(padding: const EdgeInsets.fromLTRB(16, 0, 16, 24), children: [
+          const PageTitle('My home', padding: EdgeInsets.fromLTRB(4, 14, 0, 10)),
           Card(
             child: ListTile(
               contentPadding: const EdgeInsets.all(14),
@@ -31,7 +30,10 @@ class MyHomeTab extends StatelessWidget {
                     style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 18)),
               ),
               title: Text(me['name'] as String? ?? '', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16.5)),
-              subtitle: Text('+91 ${phoneText(me['phone'] as String?)}${company['name'] != null ? '\n${company['name']}' : ''}'),
+              subtitle: Padding(
+                padding: const EdgeInsets.only(top: 2),
+                child: Text('+91 ${phoneText(me['phone'] as String?)}${company['name'] != null ? '\n${company['name']}' : ''}', style: const TextStyle(height: 1.4)),
+              ),
             ),
           ),
           SectionTitle(s.homes.length == 1 ? 'Your home' : 'Your homes'),
@@ -40,8 +42,8 @@ class MyHomeTab extends StatelessWidget {
             const SectionTitle('Help'),
             Card(
               child: ListTile(
-                leading: const Icon(Icons.call_rounded, color: Palette.coral),
-                title: const Text('Service desk helpline'),
+                leading: const CircleAvatar(backgroundColor: Palette.redBg, child: Icon(Icons.call_rounded, color: Palette.coral, size: 20)),
+                title: const Text('Service desk helpline', style: TextStyle(fontWeight: FontWeight.w600)),
                 subtitle: Text(s.helpline!),
                 trailing: const Icon(Icons.chevron_right_rounded),
                 onTap: () => callNumber(context, s.helpline!),
@@ -61,7 +63,7 @@ class MyHomeTab extends StatelessWidget {
                   content: const Text('Your requests stay with the service desk. You can sign in again with your mobile number.'),
                   actions: [
                     TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Stay')),
-                    FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Sign out')),
+                    FilledButton(key: const Key('sign-out-yes'), onPressed: () => Navigator.pop(ctx, true), child: const Text('Sign out')),
                   ],
                 ),
               );
@@ -99,7 +101,7 @@ class _HomeCard extends StatelessWidget {
           if (h['free_repair_until'] != null) ...[
             const SizedBox(height: 6),
             Tag(free ? 'Free repairs till ${dayText(h['free_repair_until'])}' : 'Free repair period ended on ${dayText(h['free_repair_until'])}',
-                icon: free ? Icons.verified_rounded : Icons.info_outline_rounded, fg: free ? Palette.green : Palette.muted, bg: free ? Palette.greenBg : const Color(0xFFEEF1F1)),
+                icon: free ? Icons.verified_rounded : Icons.info_outline_rounded, fg: free ? Palette.green : Palette.muted, bg: free ? Palette.greenBg : Palette.grey),
           ],
         ]),
       ),

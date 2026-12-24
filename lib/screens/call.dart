@@ -10,7 +10,7 @@ Future<void> callNumber(BuildContext context, String number) async {
   try {
     if (!await launchUrl(uri)) throw Exception();
   } catch (_) {
-    if (context.mounted) say(context, 'Please call $number from your phone.');
+    if (context.mounted) say(context, 'Please call $number from your phone.', icon: Icons.call_rounded);
   }
 }
 

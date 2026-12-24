@@ -26,7 +26,10 @@ class AppState extends ChangeNotifier {
   int get needsYou => (me?['needs_you'] as num?)?.toInt() ?? 0;
 
   Future<void> start() async {
-    startError = null;
+    if (startError != null) {
+      startError = null;
+      notifyListeners(); // the wait shows again while it tries once more
+    }
     try {
       final ok = await api.restore();
       if (ok) {
@@ -72,9 +75,10 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  void _ended() {
+  /// The server ended the sign-in: the sign-in page says why, in the server's words when it gave them.
+  void _ended(String? why) {
     if (phase == Phase.signedOut) return;
-    endedWhy = 'Your sign-in has ended. Please sign in again.';
+    endedWhy = why ?? 'Your sign-in has ended. Please sign in again.';
     _reset();
     notifyListeners();
   }

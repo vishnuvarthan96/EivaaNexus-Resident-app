@@ -31,7 +31,7 @@ class _RequestScreenState extends State<RequestScreen> {
   }
 
   void _reload({bool changed = true}) {
-    setState(() => _data = _load());
+    setState(() { _data = _load(); });
     if (changed) Scope.read(context).changed();
   }
 
@@ -44,41 +44,14 @@ class _RequestScreenState extends State<RequestScreen> {
     }
   }
 
-  /// Asks for a few words; null when the resident steps back.
-  Future<String?> _ask({required String title, required String hint, required String button, bool required = true, bool danger = false}) {
-    final text = TextEditingController();
-    return showModalBottomSheet<String>(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      builder: (ctx) => Padding(
-        padding: EdgeInsets.fromLTRB(18, 0, 18, MediaQuery.of(ctx).viewInsets.bottom + 18),
-        child: StatefulBuilder(
-          builder: (ctx, setInner) => Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Text(title, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
-            const SizedBox(height: 12),
-            TextField(
-                key: const Key('ask'),
-                controller: text,
-                autofocus: true,
-                minLines: 3,
-                maxLines: 6,
-                maxLength: 1000,
-                textCapitalization: TextCapitalization.sentences,
-                onChanged: (_) => setInner(() {}),
-                decoration: InputDecoration(hintText: hint)),
-            const SizedBox(height: 8),
-            FilledButton(
-              key: const Key('ask-send'),
-              style: danger ? FilledButton.styleFrom(backgroundColor: Palette.coral) : null,
-              onPressed: required && text.text.trim().isEmpty ? null : () => Navigator.pop(ctx, text.text.trim()),
-              child: Text(button),
-            ),
-          ]),
-        ),
-      ),
-    );
-  }
+  /// Asks for a few words; null when the resident steps back. [words]: the server keeps it as a reason and wants at least three letters.
+  Future<String?> _ask({required String title, required String hint, required String button, bool danger = false, bool words = false}) =>
+      showModalBottomSheet<String>(
+        context: context,
+        isScrollControlled: true,
+        showDragHandle: true,
+        builder: (ctx) => _AskSheet(title: title, hint: hint, button: button, danger: danger, words: words),
+      );
 
   Future<void> _addPhotos(int max, int have) async {
     final s = Scope.read(context);
@@ -127,8 +100,13 @@ class _RequestScreenState extends State<RequestScreen> {
           body: snap.hasError
               ? ErrorView(snap.error!, onRetry: () => _reload(changed: false))
               : !snap.hasData
-                  ? const Loading()
-                  : RefreshIndicator(onRefresh: () async => _reload(changed: false), child: _body(snap.data!)),
+                  ? const Skeleton(cards: 3, height: 110, padding: EdgeInsets.fromLTRB(16, 12, 16, 0))
+                  : RefreshIndicator(
+                      onRefresh: () async {
+                        _reload(changed: false);
+                        await _data;
+                      },
+                      child: _body(snap.data!)),
         );
       },
     );
@@ -158,14 +136,14 @@ class _RequestScreenState extends State<RequestScreen> {
       Muted('Reported ${momentText(r['created_at'])}', size: 12.5),
       const SizedBox(height: 16),
       if (!ended) _Tracker(step: (r['step'] as num?)?.toInt() ?? 1, closed: status == 'closed'),
-      if (ended) _Note(icon: Icons.block_rounded, colour: Palette.muted, bg: const Color(0xFFEEF1F1), text: r['closed_reason'] as String? ?? r['status_label'] as String),
+      if (ended) NoteBox(r['closed_reason'] as String? ?? r['status_label'] as String, icon: Icons.block_rounded, fg: Palette.muted, bg: Palette.grey),
       if (r['visit_on'] != null && !const {'closed', 'awaiting_signoff'}.contains(status)) ...[
         const SizedBox(height: 12),
-        _Note(icon: Icons.event_available_rounded, colour: Palette.blue, bg: Palette.blueBg, text: 'Visit planned on ${dayText(r['visit_on'])}. The team will call before coming.'),
+        NoteBox('Visit planned on ${dayText(r['visit_on'])}. The team will call before coming.', icon: Icons.event_available_rounded, fg: Palette.blue, bg: Palette.blueBg),
       ],
       if (status == 'on_hold' && r['hold_reason'] != null) ...[
         const SizedBox(height: 12),
-        _Note(icon: Icons.pause_circle_outline_rounded, colour: Palette.amber, bg: Palette.amberBg, text: 'Paused: ${r['hold_reason']}'),
+        NoteBox('Paused: ${r['hold_reason']}', icon: Icons.pause_circle_outline_rounded, fg: Palette.amber, bg: Palette.amberBg),
       ],
 
       // ---- what waits for the resident
@@ -232,7 +210,7 @@ class _RequestScreenState extends State<RequestScreen> {
             icon: const Icon(Icons.undo_rounded),
             label: const Text('No, it is not right'),
             onPressed: () async {
-              final note = await _ask(title: 'What is still not right?', hint: 'Tell the team what to look at again', button: 'Send back to the team', danger: true);
+              final note = await _ask(title: 'What is still not right?', hint: 'Tell the team what to look at again', button: 'Send back to the team', danger: true, words: true);
               if (note != null) await _post('/m/resident/requests/${widget.id}/reopen', {'note': note}, 'Sent back. The team will come again.');
             },
           ),
@@ -259,10 +237,11 @@ class _RequestScreenState extends State<RequestScreen> {
       if (r['equipment'] != null) ...[const SizedBox(height: 8), Muted('Equipment: ${r['equipment']}')],
       if (photos.isNotEmpty || can['photos'] == true) ...[
         SectionTitle('Photos',
-            trailing: can['photos'] == true && photos.length < max
+            // With photos the grid ends in an Add tile, so the heading needs no button of its own.
+            trailing: can['photos'] == true && photos.isEmpty
                 ? TextButton.icon(key: const Key('add-photos'), onPressed: () => _addPhotos(max, photos.length), icon: const Icon(Icons.add_a_photo_outlined, size: 18), label: const Text('Add'))
                 : null),
-        if (photos.isEmpty) const Muted('No photos yet.'),
+        if (photos.isEmpty) const Muted('No photos yet. A photo helps the team bring the right tools.'),
         if (photos.isNotEmpty)
           GridView.count(
             crossAxisCount: 3,
@@ -272,9 +251,28 @@ class _RequestScreenState extends State<RequestScreen> {
             mainAxisSpacing: 8,
             children: [
               for (final p in photos)
-                InkWell(
-                  onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => _PhotoView(api: s.api, fileId: p['id'] as String))),
-                  child: ClipRRect(borderRadius: BorderRadius.circular(10), child: AuthImage(api: s.api, fileId: p['id'] as String)),
+                Semantics(
+                  button: true,
+                  label: 'Photo, tap to see it larger',
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(12),
+                    onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => _PhotoView(api: s.api, fileId: p['id'] as String))),
+                    child: ClipRRect(borderRadius: BorderRadius.circular(12), child: AuthImage(api: s.api, fileId: p['id'] as String)),
+                  ),
+                ),
+              if (can['photos'] == true && photos.length < max)
+                Material(
+                  color: Colors.white,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: const BorderSide(color: Palette.line)),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(12),
+                    onTap: () => _addPhotos(max, photos.length),
+                    child: const Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                      Icon(Icons.add_a_photo_outlined, color: Palette.teal2),
+                      SizedBox(height: 4),
+                      Muted('Add', size: 12),
+                    ]),
+                  ),
                 ),
             ],
           ),
@@ -286,7 +284,7 @@ class _RequestScreenState extends State<RequestScreen> {
             padding: const EdgeInsets.only(bottom: 6),
             child: Row(children: [
               Expanded(child: Text('${q['document_no']} · ${money(q['total_amount'])}')),
-              Tag(q['status'] == 'approved' ? 'Agreed' : 'Refused', fg: q['status'] == 'approved' ? Palette.green : Palette.muted, bg: q['status'] == 'approved' ? Palette.greenBg : const Color(0xFFEEF1F1)),
+              Tag(q['status'] == 'approved' ? 'Agreed' : 'Refused', fg: q['status'] == 'approved' ? Palette.green : Palette.muted, bg: q['status'] == 'approved' ? Palette.greenBg : Palette.grey),
             ]),
           ),
       ],
@@ -301,7 +299,7 @@ class _RequestScreenState extends State<RequestScreen> {
           icon: const Icon(Icons.undo_rounded),
           label: const Text('The problem is back: send to the team again'),
           onPressed: () async {
-            final note = await _ask(title: 'What is not right?', hint: 'Tell the team what happened', button: 'Send back to the team', danger: true);
+            final note = await _ask(title: 'What is not right?', hint: 'Tell the team what happened', button: 'Send back to the team', danger: true, words: true);
             if (note != null) await _post('/m/resident/requests/${widget.id}/reopen', {'note': note}, 'Sent back. The team will come again.');
           },
         ),
@@ -314,13 +312,67 @@ class _RequestScreenState extends State<RequestScreen> {
           icon: const Icon(Icons.close_rounded),
           label: const Text('Withdraw this request'),
           onPressed: () async {
-            final note = await _ask(title: 'Withdraw this request?', hint: 'For example: fixed it myself, reported by mistake', button: 'Withdraw', danger: true);
+            final note = await _ask(title: 'Withdraw this request?', hint: 'For example: fixed it myself, reported by mistake', button: 'Withdraw', danger: true, words: true);
             if (note != null) await _post('/m/resident/requests/${widget.id}/cancel', {'note': note}, 'Request withdrawn.');
           },
         ),
       ],
     ]);
   }
+}
+
+/// A few words for the service desk. With [words], the button waits for at least three letters, as the server keeps it as a reason.
+class _AskSheet extends StatefulWidget {
+  const _AskSheet({required this.title, required this.hint, required this.button, required this.danger, required this.words});
+  final String title;
+  final String hint;
+  final String button;
+  final bool danger;
+  final bool words;
+  @override
+  State<_AskSheet> createState() => _AskSheetState();
+}
+
+class _AskSheetState extends State<_AskSheet> {
+  final _text = TextEditingController();
+
+  @override
+  void dispose() {
+    _text.dispose();
+    super.dispose();
+  }
+
+  bool get _ready => widget.words ? enoughWords(_text.text) : _text.text.trim().isNotEmpty;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: EdgeInsets.fromLTRB(18, 0, 18, MediaQuery.viewInsetsOf(context).bottom + 18),
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Text(widget.title, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+          const SizedBox(height: 12),
+          TextField(
+            key: const Key('ask'),
+            controller: _text,
+            autofocus: true,
+            minLines: 3,
+            maxLines: 6,
+            maxLength: 1000,
+            textCapitalization: TextCapitalization.sentences,
+            onChanged: (_) => setState(() {}),
+            decoration: InputDecoration(
+              hintText: widget.hint,
+              helperText: widget.words && !_ready ? 'Please write it in a few words.' : null,
+            ),
+          ),
+          const SizedBox(height: 8),
+          FilledButton(
+            key: const Key('ask-send'),
+            style: widget.danger ? FilledButton.styleFrom(backgroundColor: Palette.coral) : null,
+            onPressed: _ready ? () => Navigator.pop(context, _text.text.trim()) : null,
+            child: Text(widget.button),
+          ),
+        ]),
+      );
 }
 
 class _Tracker extends StatelessWidget {
@@ -352,24 +404,6 @@ class _Tracker extends StatelessWidget {
             ],
           ]),
         ),
-      );
-}
-
-class _Note extends StatelessWidget {
-  const _Note({required this.icon, required this.colour, required this.bg, required this.text});
-  final IconData icon;
-  final Color colour;
-  final Color bg;
-  final String text;
-  @override
-  Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(12)),
-        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Icon(icon, color: colour, size: 20),
-          const SizedBox(width: 10),
-          Expanded(child: Text(text, style: const TextStyle(fontSize: 14, height: 1.35))),
-        ]),
       );
 }
 
